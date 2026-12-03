@@ -1,8 +1,16 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { Package, X, Plus, Check, ListFilter, Trash2 } from "lucide-react";
 import { api } from "@/lib/api-client";
+
+/**
+ * How the item form is presented.
+ * - modal:  centered dialog (default; used for "Add New Item")
+ * - drawer: side panel that slides in over the right edge of the host window (or the screen)
+ */
+export type ItemFormVariant = "modal" | "drawer";
 
 export interface CreatedProductItem {
   id: string;
@@ -57,15 +65,17 @@ function Field({
   label,
   hint,
   span,
+  className = "",
   children,
 }: {
   label: string;
   hint?: string;
   span?: boolean;
+  className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className={span ? "sm:col-span-2" : ""}>
+    <div className={`min-w-0 ${span ? "col-span-full" : ""} ${className}`}>
       <label className={labelCls}>{label}</label>
       {children}
       {hint && <p className="mt-1 text-[11px] text-slate-400">{hint}</p>}
@@ -145,6 +155,13 @@ function CreatableSelect({
   const [manageSearch, setManageSearch] = useState("");
   const manageRef = useRef<HTMLDivElement>(null);
 
+  // Must run before the early return below (hooks have to run in the same order every render)
+  const uniqueOptions = useMemo(() => {
+    return Array.from(
+      new Set(options.map((o) => o?.trim()).filter((o): o is string => Boolean(o))),
+    );
+  }, [options]);
+
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (
@@ -209,12 +226,6 @@ function CreatableSelect({
     );
   }
 
-  const uniqueOptions = useMemo(() => {
-    return Array.from(
-      new Set(options.map((o) => o?.trim()).filter((o): o is string => Boolean(o))),
-    );
-  }, [options]);
-
   const filteredManageOptions = uniqueOptions.filter((o) =>
     o.toLowerCase().includes(manageSearch.toLowerCase())
   );
@@ -224,7 +235,7 @@ function CreatableSelect({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={inputCls}
+        className={`${inputCls} min-w-0`}
       >
         {noneLabel !== undefined && <option value="">{noneLabel}</option>}
         {uniqueOptions.map((o) => (
@@ -333,6 +344,12 @@ interface AddItemModalProps {
   initialName?: string;
   onSuccess: (product: CreatedProductItem) => void;
   existingBrands?: string[];
+  /** When set, the modal loads this product and saves changes to it instead of creating a new one. */
+  editProductId?: string | null;
+  /** Presentation; see ItemFormVariant. Defaults to "modal". */
+  variant?: ItemFormVariant;
+  /** drawer: element to slide the panel over (must be position: relative). Falls back to the whole screen. */
+  portalTarget?: HTMLElement | null;
 }
 
 export function AddItemModal({
@@ -341,7 +358,11 @@ export function AddItemModal({
   initialName = "",
   onSuccess,
   existingBrands = [],
+  editProductId = null,
+  variant = "modal",
+  portalTarget = null,
 }: AddItemModalProps) {
+  const isEdit = Boolean(editProductId);
   const [form, setForm] = useState<ItemForm>({
     name: initialName,
     brand: "",
@@ -359,6 +380,7 @@ export function AddItemModal({
   const [categories, setCategories] = useState<Category[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [loadingProduct, setLoadingProduct] = useState(false);
 
   // Sync initialName and reset form when modal opens
   useEffect(() => {
@@ -377,6 +399,51 @@ export function AddItemModal({
       setSaveError(null);
     }
   }, [isOpen, initialName]);
+
+  // In edit mode, load the existing product (plus categories, to show its category name) and prefill the form
+  useEffect(() => {
+    if (!isOpen || !editProductId) return;
+    let isMounted = true;
+    setLoadingProduct(true);
+
+    Promise.all([
+      api.get(`/api/product/${editProductId}`),
+      api.get("/api/product/categories").catch(() => null),
+    ])
+      .then(([res, catRes]) => {
+        if (!isMounted) return;
+        const p = res.data?.product;
+        if (!p) return;
+        const cats: Category[] = catRes?.data?.categories ?? [];
+        const categoryName = cats.find((c) => c.id === p.categoryId)?.name ?? "";
+        if (p.unit) setUnits((prev) => (prev.includes(p.unit) ? prev : [...prev, p.unit]));
+        if (p.alternativeUnit)
+          setUnits((prev) => (prev.includes(p.alternativeUnit) ? prev : [...prev, p.alternativeUnit]));
+        if (p.manufacturer)
+          setBrands((prev) => (prev.includes(p.manufacturer) ? prev : [...prev, p.manufacturer]));
+        setForm({
+          name: p.name ?? "",
+          brand: p.manufacturer ?? "",
+          category: categoryName,
+          alias: p.aliasName ?? "",
+          hsnCode: p.hsnCode ?? "",
+          unit: p.unit ?? "",
+          altUnit: p.alternativeUnit ?? "",
+          minStockLevel: typeof p.lowStockThreshold === "number" ? p.lowStockThreshold : 10,
+          description: p.description ?? "",
+        });
+      })
+      .catch(() => {
+        if (isMounted) setSaveError("Could not load item details.");
+      })
+      .finally(() => {
+        if (isMounted) setLoadingProduct(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isOpen, editProductId]);
 
   // Sync brands if updated from outside
   useEffect(() => {
@@ -474,9 +541,12 @@ export function AddItemModal({
       setForm((p) => ({ ...p, category: "" }));
   }
 
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    if (!form.name.trim()) return;
+  async function handleSave() {
+    if (saving || loadingProduct) return;
+    if (!form.name.trim()) {
+      setSaveError("Item name is required.");
+      return;
+    }
 
     const altUnit = form.altUnit === form.unit ? "" : form.altUnit;
     let matchedCategory = categories.find(
@@ -502,20 +572,37 @@ export function AddItemModal({
         }
       }
 
-      const payload = {
-        name: form.name.trim(),
-        aliasName: form.alias.trim() || undefined,
-        manufacturer: form.brand.trim() || undefined,
-        categoryId: matchedCategory?.id,
-        hsnCode: form.hsnCode.trim() || undefined,
-        unit: form.unit || undefined,
-        alternativeUnit: altUnit || undefined,
-        lowStockThreshold:
-          typeof form.minStockLevel === "number" ? form.minStockLevel : undefined,
-        description: form.description.trim() || undefined,
-      };
+      const lowStockThreshold =
+        typeof form.minStockLevel === "number" ? form.minStockLevel : undefined;
 
-      const res = await api.post("/api/product", payload);
+      // On edit, send empty strings (not undefined) so cleared fields are actually cleared.
+      const payload = isEdit
+        ? {
+            name: form.name.trim(),
+            aliasName: form.alias.trim(),
+            manufacturer: form.brand.trim(),
+            categoryId: matchedCategory?.id,
+            hsnCode: form.hsnCode.trim(),
+            unit: form.unit || undefined,
+            alternativeUnit: altUnit,
+            lowStockThreshold,
+            description: form.description.trim(),
+          }
+        : {
+            name: form.name.trim(),
+            aliasName: form.alias.trim() || undefined,
+            manufacturer: form.brand.trim() || undefined,
+            categoryId: matchedCategory?.id,
+            hsnCode: form.hsnCode.trim() || undefined,
+            unit: form.unit || undefined,
+            alternativeUnit: altUnit || undefined,
+            lowStockThreshold,
+            description: form.description.trim() || undefined,
+          };
+
+      const res = isEdit
+        ? await api.patch(`/api/product/${editProductId}`, payload)
+        : await api.post("/api/product", payload);
       const created = res.data?.product;
 
       if (!created || !created.id) {
@@ -529,7 +616,7 @@ export function AddItemModal({
         manufacturer: created.manufacturer ?? null,
         hsnCode: created.hsnCode ?? null,
         unit: created.unit ?? form.unit ?? "Pcs",
-        alternativeUnit: created.alternativeUnit ?? null,
+        alternativeUnit: created.alternativeUnit || null,
         stockQuantity: created.stockQuantity ?? 0,
       };
 
@@ -546,18 +633,197 @@ export function AddItemModal({
     }
   }
 
+  const title = isEdit ? "Edit Item" : "Add New Item";
+  const subtitle = isEdit
+    ? loadingProduct
+      ? "Loading item details..."
+      : "Changes apply to this item everywhere (all purchases, sales and stock)."
+    : "Fill in the details to add an item to inventory.";
+  const saveLabel = saving ? "Saving..." : isEdit ? "Save Changes" : "Save Item";
+
+  // Enter saves, Escape closes. Uses a div (not <form>) so the panel can live inside the purchase <form>.
+  function handleKeyDown(e: React.KeyboardEvent) {
+    if (e.defaultPrevented) return;
+    const tag = (e.target as HTMLElement).tagName;
+    if (e.key === "Enter" && tag === "INPUT") {
+      e.preventDefault();
+      handleSave();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+    }
+  }
+
+  const fields = (
+    <div className={variant === "drawer" ? "grid grid-cols-1 gap-4" : "grid grid-cols-1 gap-5 sm:grid-cols-2"}>
+      <Field label="Item Name" span>
+        <TextInput
+          required
+          value={form.name}
+          onChange={(v) => setField("name", v)}
+          placeholder="e.g. Cefixime 200 MG"
+        />
+      </Field>
+
+      <Field label="Brand / Manufacturer">
+        <CreatableSelect
+          value={form.brand}
+          options={brands}
+          noun="brand"
+          noneLabel="Select / None"
+          onChange={(v) => setField("brand", v)}
+          onCreate={addBrand}
+          onDelete={deleteBrand}
+        />
+      </Field>
+
+      <Field label="Category">
+        <CreatableSelect
+          value={form.category}
+          options={categories.map((c) => c.name)}
+          noun="category"
+          noneLabel="Select / None"
+          onChange={(v) => setField("category", v)}
+          onCreate={addCategory}
+          onDelete={deleteCategory}
+        />
+      </Field>
+
+      <Field label="Alias Name">
+        <TextInput
+          value={form.alias}
+          onChange={(v) => setField("alias", v)}
+          placeholder="Short name"
+        />
+      </Field>
+
+      <Field label="HSN Code">
+        <TextInput
+          value={form.hsnCode}
+          onChange={(v) => setField("hsnCode", v)}
+          placeholder="e.g. 3004"
+        />
+      </Field>
+
+      <Field label="Unit">
+        <CreatableSelect
+          value={form.unit}
+          options={units}
+          noun="unit"
+          onChange={(v) => setField("unit", v)}
+          onCreate={addUnit}
+          onDelete={deleteUnit}
+        />
+      </Field>
+
+      <Field label="Alternative Unit">
+        <CreatableSelect
+          value={form.altUnit}
+          options={units.filter((u) => u !== form.unit)}
+          noun="unit"
+          noneLabel="None"
+          onChange={(v) => setField("altUnit", v)}
+          onCreate={addUnit}
+          onDelete={deleteUnit}
+        />
+      </Field>
+
+      <Field
+        label="Low Stock Threshold"
+        hint="Item is flagged “Low Stock” at or below this quantity"
+        span={variant === "modal"}
+      >
+        <NumInput
+          value={form.minStockLevel}
+          onChange={(v) => setField("minStockLevel", v)}
+        />
+      </Field>
+
+      <Field label="Item Description" span>
+        <textarea
+          rows={3}
+          value={form.description}
+          onChange={(e) => setField("description", e.target.value)}
+          className={inputCls}
+          placeholder="Brief clinical description or dosage information"
+        />
+      </Field>
+    </div>
+  );
+
+  const errorBox = saveError && (
+    <div className="rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-600 font-medium">
+      {saveError}
+    </div>
+  );
+
+  const cancelBtnCls =
+    "rounded-lg border border-slate-200 bg-slate-50 text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors";
+  const saveBtnCls =
+    "rounded-lg bg-[#044d73] hover:bg-[#033f60] text-sm font-medium text-white shadow-sm transition-colors disabled:opacity-50";
+
+  /* ---------------- Drawer: side panel over the host window (or the screen) ---------------- */
+  if (variant === "drawer") {
+    const pos = portalTarget ? "absolute" : "fixed";
+    const panel = (
+      <div className={`${pos} inset-0 z-[60] flex justify-end`} onKeyDown={handleKeyDown}>
+        <div className={`${pos} inset-0 bg-slate-900/25 animate-ims-fade-in`} onClick={onClose} />
+        <aside
+          role="dialog"
+          aria-label={title}
+          className="relative flex h-full w-full max-w-md flex-col border-l border-slate-200 bg-white shadow-2xl animate-ims-slide-in"
+        >
+          <div className="flex shrink-0 items-center justify-between gap-3 bg-[#044d73] px-5 py-4 text-white">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10">
+                <Package className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base font-semibold">{title}</h3>
+                <p className="truncate text-[11px] text-white/70">{subtitle}</p>
+              </div>
+            </div>
+            <button type="button" onClick={onClose} className="shrink-0 rounded-md p-1.5 text-white/70 hover:bg-white/10 hover:text-white">
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          <div className="flex-1 space-y-4 overflow-y-auto p-5">
+            {fields}
+            {errorBox}
+          </div>
+          <div className="flex shrink-0 gap-3 border-t border-slate-100 bg-white p-4">
+            <button type="button" onClick={onClose} className={`${cancelBtnCls} flex-1 py-2.5`}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving || loadingProduct}
+              className={`${saveBtnCls} flex-1 py-2.5`}
+            >
+              {saveLabel}
+            </button>
+          </div>
+        </aside>
+      </div>
+    );
+    return createPortal(panel, portalTarget ?? document.body);
+  }
+
+  /* ---------------- Modal (default) ---------------- */
   return (
-    <div className="fixed inset-0 z-[70] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl shadow-2xl overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150">
-        {/* Modal Header — identical to inventory */}
+    <div
+      className="fixed inset-0 z-[70] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4"
+      onKeyDown={handleKeyDown}
+    >
+      <div className="bg-white border border-slate-200 w-full max-w-2xl max-h-[92vh] flex flex-col rounded-2xl shadow-2xl overflow-hidden">
         <div className="relative flex shrink-0 flex-col items-center gap-1 p-8 bg-[#044d73] text-white">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10 mb-2">
             <Package className="h-7 w-7" />
           </div>
-          <h3 className="text-2xl font-semibold">Add New Item</h3>
-          <p className="text-sm text-white/70">
-            Fill in the details to add an item to inventory.
-          </p>
+          <h3 className="text-2xl font-semibold">{title}</h3>
+          <p className="text-sm text-white/70 text-center">{subtitle}</p>
           <button
             type="button"
             onClick={onClose}
@@ -567,129 +833,23 @@ export function AddItemModal({
           </button>
         </div>
 
-        {/* Modal Form — identical layout and fields to inventory */}
-        <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
-          <div className="flex-1 space-y-6 overflow-y-auto p-8">
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-              <Field label="Item Name" span>
-                <TextInput
-                  required
-                  value={form.name}
-                  onChange={(v) => setField("name", v)}
-                  placeholder="e.g. Cefixime 200 MG"
-                />
-              </Field>
-
-              <Field label="Brand / Manufacturer">
-                <CreatableSelect
-                  value={form.brand}
-                  options={brands}
-                  noun="brand"
-                  noneLabel="Select / None"
-                  onChange={(v) => setField("brand", v)}
-                  onCreate={addBrand}
-                  onDelete={deleteBrand}
-                />
-              </Field>
-
-              <Field label="Category">
-                <CreatableSelect
-                  value={form.category}
-                  options={categories.map((c) => c.name)}
-                  noun="category"
-                  noneLabel="Select / None"
-                  onChange={(v) => setField("category", v)}
-                  onCreate={addCategory}
-                  onDelete={deleteCategory}
-                />
-              </Field>
-
-              <Field label="Alias Name">
-                <TextInput
-                  value={form.alias}
-                  onChange={(v) => setField("alias", v)}
-                  placeholder="Short name"
-                />
-              </Field>
-
-              <Field label="HSN Code">
-                <TextInput
-                  value={form.hsnCode}
-                  onChange={(v) => setField("hsnCode", v)}
-                  placeholder="e.g. 3004"
-                />
-              </Field>
-
-              <Field label="Unit">
-                <CreatableSelect
-                  value={form.unit}
-                  options={units}
-                  noun="unit"
-                  onChange={(v) => setField("unit", v)}
-                  onCreate={addUnit}
-                  onDelete={deleteUnit}
-                />
-              </Field>
-
-              <Field label="Alternative Unit">
-                <CreatableSelect
-                  value={form.altUnit}
-                  options={units.filter((u) => u !== form.unit)}
-                  noun="unit"
-                  noneLabel="None"
-                  onChange={(v) => setField("altUnit", v)}
-                  onCreate={addUnit}
-                  onDelete={deleteUnit}
-                />
-              </Field>
-
-              <Field
-                label="Low Stock Threshold"
-                hint="Item is flagged “Low Stock” at or below this quantity"
-                span
-              >
-                <NumInput
-                  value={form.minStockLevel}
-                  onChange={(v) => setField("minStockLevel", v)}
-                />
-              </Field>
-
-              <Field label="Item Description" span>
-                <textarea
-                  rows={3}
-                  value={form.description}
-                  onChange={(e) => setField("description", e.target.value)}
-                  className={inputCls}
-                  placeholder="Brief clinical description or dosage information"
-                />
-              </Field>
-            </div>
-          </div>
-
-          {saveError && (
-            <div className="mx-8 mb-4 rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-600 font-medium">
-              {saveError}
-            </div>
-          )}
-
-          {/* Modal Footer — identical to inventory */}
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex-1 space-y-6 overflow-y-auto p-8">{fields}</div>
+          {saveError && <div className="mx-8 mb-4">{errorBox}</div>}
           <div className="flex shrink-0 gap-3 border-t border-slate-100 bg-white p-5 px-8">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 rounded-lg border border-slate-200 bg-slate-50 py-3 text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
-            >
+            <button type="button" onClick={onClose} className={`${cancelBtnCls} flex-1 py-3`}>
               Cancel
             </button>
             <button
-              type="submit"
-              disabled={saving}
-              className="flex-1 rounded-lg bg-[#044d73] hover:bg-[#033f60] py-3 text-sm font-medium text-white shadow-sm transition-colors disabled:opacity-50"
+              type="button"
+              onClick={handleSave}
+              disabled={saving || loadingProduct}
+              className={`${saveBtnCls} flex-1 py-3`}
             >
-              {saving ? "Saving..." : "Save Item"}
+              {saveLabel}
             </button>
           </div>
-        </form>
+        </div>
       </div>
     </div>
   );
