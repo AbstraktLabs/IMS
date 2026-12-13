@@ -830,6 +830,43 @@ export default function PurchasePage() {
     setTargetLineIdForNewItem(null);
   }
 
+  // Edit an existing catalog item (e.g. fix a wrong unit) straight from a purchase line, in a side panel
+  const [itemEdit, setItemEdit] = useState<{ productId: string; lineId: string } | null>(null);
+  // The purchase window element; the side panel slides in over it
+  const [purchaseModalEl, setPurchaseModalEl] = useState<HTMLDivElement | null>(null);
+
+  function openItemEdit(line: { id: string; itemId: string }) {
+    // clicking the same unit again closes the panel
+    setItemEdit(prev => (prev?.lineId === line.id ? null : { productId: line.itemId, lineId: line.id }));
+  }
+
+  function handleItemUpdated(updated: CreatedProductItem) {
+    setProducts(prev =>
+      prev.map(p =>
+        p.id === updated.id
+          ? {
+              ...p,
+              name: updated.name,
+              aliasName: updated.aliasName ?? null,
+              manufacturer: updated.manufacturer ?? null,
+              hsnCode: updated.hsnCode ?? null,
+              unit: updated.unit,
+              alternativeUnit: updated.alternativeUnit ?? null,
+            }
+          : p
+      )
+    );
+    // Refresh every line in the open form that uses this item
+    setForm(p => ({
+      ...p,
+      items: p.items.map(li =>
+        li.itemId === updated.id
+          ? { ...li, itemName: updated.name, unit: updated.unit, altUnit: updated.alternativeUnit ?? "" }
+          : li
+      ),
+    }));
+  }
+
   const [showNewPartyInline, setShowNewPartyInline] = useState(false);
   const [inlineParty, setInlineParty] = useState({
     name: "",
@@ -1244,6 +1281,7 @@ export default function PurchasePage() {
 
   function closeModal() {
     setIsModalOpen(false);
+    setItemEdit(null);
     setEditingPurchaseId(null);
     setExpandedLineIds([]);
     setSaveError(null);
@@ -2192,7 +2230,7 @@ export default function PurchasePage() {
       {/* New / Edit Purchase Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-          <div className="bg-white border border-slate-200 w-full max-w-5xl max-h-[94vh] flex flex-col rounded-2xl shadow-2xl overflow-hidden">
+          <div ref={setPurchaseModalEl} className="relative bg-white border border-slate-200 w-full max-w-5xl max-h-[94vh] flex flex-col rounded-2xl shadow-2xl overflow-hidden">
             <div className="relative flex shrink-0 items-start sm:items-center justify-between px-4 py-4 sm:px-7 sm:py-5 bg-[#044d73] text-white gap-3">
               <div className="flex items-start sm:items-center gap-3 sm:gap-3.5 min-w-0">
                 <div className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl bg-white/10">
@@ -2485,7 +2523,10 @@ export default function PurchasePage() {
                   </div>
                 </Section>
 
-                <Section title="Items & Batch Details" icon={<PackagePlus className="w-3.5 h-3.5" />}>
+                <Section
+                  title="Items & Batch Details"
+                  icon={<PackagePlus className="w-3.5 h-3.5" />}
+                >
                   {lineError && (
                     <p className="mb-2 text-xs text-red-600 font-medium">
                       {lineError}
@@ -2493,18 +2534,18 @@ export default function PurchasePage() {
                   )}
                   <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
                     <div className="overflow-x-auto">
-                      <table className="block w-full text-xs lg:table">
+                      <table className="block w-full text-xs lg:table lg:table-fixed">
                         <thead className="hidden lg:table-header-group">
                           <tr className="bg-slate-50/90 text-left text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
-                            <th className="py-3 px-3 w-10 text-center">#</th>
-                            <th className="py-3 px-3 min-w-[240px]">Item Name</th>
-                            <th className="py-3 px-2.5 min-w-[110px] w-[120px]">Qty</th>
-                            <th className="py-3 px-2 w-[70px] text-center">Unit</th>
-                            <th className="py-3 px-2.5 min-w-[110px] w-[120px]">Pur. Rate</th>
-                            <th className="py-3 px-2 w-[85px] text-center">VAT</th>
-                            <th className="py-3 px-3 w-[110px] text-right">Amount</th>
-                            <th className="py-3 px-3 min-w-[220px]">Batch Details</th>
-                            <th className="py-3 px-2 w-[50px] text-center"></th>
+                            <th className="py-3 px-2 w-8 text-center">#</th>
+                            <th className="py-3 px-2">Item Name</th>
+                            <th className="py-3 px-1.5 w-[80px]">Qty</th>
+                            <th className="py-3 px-1.5 w-[100px] text-center">Unit</th>
+                            <th className="py-3 px-1.5 w-[100px]">Pur. Rate</th>
+                            <th className="py-3 px-1.5 w-[72px] text-center">VAT</th>
+                            <th className="py-3 px-2 w-[96px] text-right">Amount</th>
+                            <th className="py-3 px-2 w-[150px]">Batch Details</th>
+                            <th className="py-3 px-1 w-[36px] text-center"></th>
                           </tr>
                         </thead>
                         <tbody className="block divide-y divide-slate-100 lg:table-row-group">
@@ -2516,8 +2557,8 @@ export default function PurchasePage() {
                             return (
                               <Fragment key={line.id}>
                                 <tr className={`grid grid-cols-2 gap-x-2.5 gap-y-2 p-2.5 transition-colors sm:grid-cols-4 lg:table-row lg:p-0 ${isMissingBatch ? "bg-amber-50/30" : "hover:bg-slate-50/50"} ${isExpanded ? "bg-slate-50/70" : ""}`}>
-                                  <td className="order-1 self-center text-left sm:col-span-2 font-medium text-slate-400 lg:order-0 lg:py-3 lg:px-3 lg:text-center">{idx + 1}</td>
-                                  <td className="order-3 col-span-2 sm:col-span-4 lg:order-0 lg:col-span-1 lg:py-3 lg:px-3">
+                                  <td className="order-1 self-center text-left sm:col-span-2 font-medium text-slate-400 lg:order-0 lg:py-3 lg:px-2 lg:text-center">{idx + 1}</td>
+                                  <td className="order-3 col-span-2 sm:col-span-4 lg:order-0 lg:col-span-1 lg:py-3 lg:px-2">
                                     <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:hidden">Item Name</span>
                                     <ItemPicker
                                       value={line.itemId}
@@ -2539,34 +2580,46 @@ export default function PurchasePage() {
                                       }}
                                     />
                                   </td>
-                                  <td className="order-4 lg:order-0 lg:py-3 lg:px-2.5 min-w-[110px]">
+                                  <td className="order-4 lg:order-0 lg:py-3 lg:px-1.5">
                                     <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:hidden">Qty</span>
                                     <input
                                       type="number" min={0} step="1" placeholder="0"
                                       value={line.qty}
                                       onChange={e => updateLine(line.id, { qty: e.target.value === "" ? "" : Number(e.target.value) })}
-                                      className="h-10 w-full min-w-[85px] rounded-lg border border-slate-200 bg-white px-3 text-base text-slate-700 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73] lg:h-9 lg:text-xs"
+                                      className="h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 lg:px-2 text-base text-slate-700 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73] lg:h-9 lg:text-xs"
                                     />
                                   </td>
-                                  <td className="order-6 lg:order-0 lg:py-3 lg:px-2 lg:text-center">
+                                  <td className="order-6 lg:order-0 lg:py-3 lg:px-1.5 lg:text-center">
                                     <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:hidden">Unit</span>
-                                    <span className="inline-flex h-9 w-full items-center justify-center rounded-lg border border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-600">
-                                      {line.unit || "—"}
-                                    </span>
+                                    {line.itemId ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => openItemEdit(line)}
+                                        title="Edit item details (name, unit, brand, HSN...)"
+                                        className={`group inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg border px-1.5 text-[11px] font-semibold transition-colors hover:border-[#044d73]/40 hover:bg-[#044d73]/5 hover:text-[#044d73] ${itemEdit?.lineId === line.id ? "border-[#044d73] bg-[#044d73]/10 text-[#044d73]" : "border-slate-100 bg-slate-50 text-slate-600"}`}
+                                      >
+                                        <span className="truncate">{line.unit || "—"}</span>
+                                        <Pencil className="h-3 w-3 shrink-0 text-slate-400 group-hover:text-[#044d73]" />
+                                      </button>
+                                    ) : (
+                                      <span className="inline-flex h-9 w-full items-center justify-center rounded-lg border border-slate-100 bg-slate-50 text-[11px] font-semibold text-slate-600">
+                                        —
+                                      </span>
+                                    )}
                                   </td>
-                                  <td className="order-5 lg:order-0 lg:py-3 lg:px-2.5 min-w-[110px]">
+                                  <td className="order-5 lg:order-0 lg:py-3 lg:px-1.5">
                                     <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:hidden">Pur. Rate</span>
                                     <input
                                       type="number" min={0} step="0.01" placeholder="0.00"
                                       value={line.price}
                                       onChange={e => updateLine(line.id, { price: e.target.value === "" ? "" : Number(e.target.value) })}
-                                      className="h-10 w-full min-w-[85px] rounded-lg border border-slate-200 bg-white px-3 text-base text-slate-700 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73] lg:h-9 lg:text-xs"
+                                      className="h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 lg:px-2 text-base text-slate-700 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73] lg:h-9 lg:text-xs"
                                     />
                                   </td>
-                                  <td className="order-7 lg:order-0 lg:py-3 lg:px-2 lg:text-center">
+                                  <td className="order-7 lg:order-0 lg:py-3 lg:px-1.5 lg:text-center">
                                     <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:hidden">VAT</span>
                                     <label
-                                      className={`inline-flex items-center gap-1.5 select-none py-1.5 px-2 rounded-lg transition-colors ${form.purcType === "VAT_TAX_INCL"
+                                      className={`inline-flex items-center gap-1.5 select-none py-1.5 px-2 lg:px-1 rounded-lg transition-colors ${form.purcType === "VAT_TAX_INCL"
                                         ? "cursor-not-allowed opacity-90"
                                         : "cursor-pointer hover:bg-slate-100/80"
                                         }`}
@@ -2589,11 +2642,11 @@ export default function PurchasePage() {
                                       </span>
                                     </label>
                                   </td>
-                                  <td className="order-8 col-span-2 sm:col-span-1 font-bold text-slate-800 lg:order-0 lg:table-cell lg:col-span-1 lg:py-3 lg:px-3 lg:text-right">
+                                  <td className="order-8 col-span-2 sm:col-span-1 font-bold text-slate-800 lg:order-0 lg:table-cell lg:col-span-1 lg:py-3 lg:px-2 lg:text-right">
                                     <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:hidden">Amount</span>
                                     <div className="flex h-9 items-center justify-start lg:justify-end">{rs(lineAmount(line))}</div>
                                   </td>
-                                  <td className="order-9 col-span-2 sm:col-span-3 lg:order-0 lg:col-span-1 lg:py-3 lg:px-3">
+                                  <td className="order-9 col-span-2 sm:col-span-3 lg:order-0 lg:col-span-1 lg:py-3 lg:px-2">
                                     <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-slate-400 lg:hidden">Batch Details</span>
                                     {hasValidBatch ? (
                                       <button
@@ -2603,7 +2656,7 @@ export default function PurchasePage() {
                                           }`}
                                       >
                                         <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                        <span className="truncate max-w-[130px]">B: {line.batch?.batchNo}</span>
+                                        <span className="truncate max-w-[130px] lg:max-w-[72px]">B: {line.batch?.batchNo}</span>
                                         <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
                                       </button>
                                     ) : (
@@ -2620,7 +2673,7 @@ export default function PurchasePage() {
                                       </button>
                                     )}
                                   </td>
-                                  <td className="order-2 self-center text-right sm:col-span-2 lg:order-0 lg:py-3 lg:px-2 lg:text-center">
+                                  <td className="order-2 self-center text-right sm:col-span-2 lg:order-0 lg:py-3 lg:px-1 lg:text-center">
                                     <button
                                       type="button"
                                       onClick={() => removeLine(line.id)}
@@ -2635,7 +2688,7 @@ export default function PurchasePage() {
 
                                 {isExpanded && (
                                   <tr className="block bg-slate-50/80 border-b border-slate-200 animate-in fade-in duration-150 lg:table-row">
-                                    <td colSpan={8} className="block p-3 lg:table-cell lg:p-3.5 lg:pl-10 lg:pr-6">
+                                    <td colSpan={9} className="block p-3 lg:table-cell lg:p-3.5 lg:pl-10 lg:pr-6">
                                       <div className="rounded-xl border border-[#044d73]/25 bg-white p-4 shadow-sm space-y-3.5">
                                         <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                                           <div className="flex items-center gap-2">
@@ -2922,6 +2975,17 @@ export default function PurchasePage() {
         onClose={() => setIsAddItemModalOpen(false)}
         initialName={addItemInitialName}
         onSuccess={handleItemCreated}
+        existingBrands={existingBrands}
+      />
+
+      {/* Edit item details: side panel that slides in over the purchase window */}
+      <AddItemModal
+        isOpen={!!itemEdit}
+        variant="drawer"
+        portalTarget={purchaseModalEl}
+        onClose={() => setItemEdit(null)}
+        editProductId={itemEdit?.productId ?? null}
+        onSuccess={handleItemUpdated}
         existingBrands={existingBrands}
       />
     </div>
