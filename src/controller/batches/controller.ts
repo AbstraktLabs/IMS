@@ -47,6 +47,10 @@ const batchColumns = {
 
 const DEFAULT_NEAR_EXPIRY_DAYS = 90;
 
+
+
+
+
 function daysUntil(expiryDate?: string | null): number {
   if (!expiryDate) return 999999;
   const [y, m, d] = expiryDate.split("-").map(Number);
@@ -57,7 +61,7 @@ function daysUntil(expiryDate?: string | null): number {
 
   return Math.round((expiry - today) / 86_400_000);
 }
-
+//teswt
 export async function listBatchesForProduct(
   organizationId: string,
   productId: string,
