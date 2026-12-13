@@ -37,7 +37,8 @@ export function DualDateInput({
   placeholder,
   title,
 }: DualDateInputProps) {
-  const [mode, setGlobalMode] = useCalendarMode();
+  const [globalMode] = useCalendarMode();
+  const [mode, setMode] = useState<CalendarMode>(globalMode);
   const [bsText, setBsText] = useState<string>(() => adStringToBsString(value));
   const [bsInvalid, setBsInvalid] = useState(false);
 
@@ -53,6 +54,13 @@ export function DualDateInput({
   const [viewYear, setViewYear] = useState<number>(todayBs.year);
   const [viewMonth0, setViewMonth0] = useState<number>(todayBs.month0);
 
+  // Sync local mode whenever the global sidebar mode changes
+  useEffect(() => {
+    setMode(globalMode);
+    setPickerOpen(false);
+    setBsInvalid(false);
+  }, [globalMode]);
+
   // Keep bsText synced when external AD value changes
   useEffect(() => {
     const converted = adStringToBsString(value);
@@ -61,7 +69,7 @@ export function DualDateInput({
   }, [value]);
 
   function toggleMode(next: CalendarMode) {
-    setGlobalMode(next);
+    setMode(next);
     setPickerOpen(false);
     setBsInvalid(false);
     if (next === "BS") {
