@@ -11,6 +11,8 @@ import { useAuth } from "@/context/auth-context";
 import { AnimatedStatValue } from "../_components/ui/animated-stat-value";
 import { TaxInvoiceModal, TaxInvoiceData, InvoiceItem } from "../_components/TaxInvoiceModal";
 import { PartialPaymentModal } from "../_components/PartialPaymentModal";
+import { DualDateInput } from "../_components/DualDateInput";
+import { FormattedDate } from "../_components/CalendarMode";
 
 /* ------------------------------------------------------------------ */
 /* Types — matches the real backend                                    */
@@ -1577,7 +1579,7 @@ export default function SalesPage() {
                 const currentStatus: PaymentStatus = s.paymentStatus ?? "UNPAID";
                 return (
                   <tr key={s.id} onClick={() => setViewingSale(s)} className="hover:bg-slate-50/80 transition-colors text-slate-700 cursor-pointer group">
-                    <td className="py-3 px-4 text-slate-500">{s.saleDate.slice(0, 10)}</td>
+                    <td className="py-3 px-4 text-slate-500"><FormattedDate date={s.saleDate} /></td>
                     <td className="py-3 px-4 font-semibold text-slate-800 group-hover:text-[#044d73] transition-colors">{invoiceLabel(s.invoiceNumber)}</td>
                     <td className="py-3 px-4">
                       <span className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold border ${PAYMENT_TYPE_STYLES[s.paymentType]?.badge ?? "bg-slate-50 border-slate-200 text-slate-700"}`}>
@@ -1750,7 +1752,7 @@ export default function SalesPage() {
                       <option value="UNPAID" className="text-slate-900 bg-white">Unpaid</option>
                     </select>
                   </div>
-                  <p className="text-xs text-white/70 mt-0.5">Date: {viewingSale.saleDate.slice(0, 10)} · Party: {viewingSale.party?.name || "Walk-in Cash Customer"}</p>
+                  <p className="text-xs text-white/70 mt-0.5">Date: <FormattedDate date={viewingSale.saleDate} /> · Party: {viewingSale.party?.name || "Walk-in Cash Customer"}</p>
                 </div>
               </div>
               <button type="button" onClick={() => setViewingSale(null)} className="rounded-md p-1.5 text-white/70 hover:bg-white/10 hover:text-white"><X className="w-5 h-5" /></button>
@@ -1764,7 +1766,7 @@ export default function SalesPage() {
                 </div>
                 <div>
                   <span className="text-slate-400 block font-medium uppercase text-[10px]">Date</span>
-                  <span className="font-semibold text-slate-800 text-sm mt-0.5 block">{viewingSale.saleDate.slice(0, 10)}</span>
+                  <span className="font-semibold text-slate-800 text-sm mt-0.5 block"><FormattedDate date={viewingSale.saleDate} /></span>
                 </div>
                 <div>
                   <span className="text-slate-400 block font-medium uppercase text-[10px]">Party</span>
@@ -1851,7 +1853,7 @@ export default function SalesPage() {
                             <div key={p.id || pIdx} className="flex items-center justify-between text-xs bg-white px-3 py-1.5 rounded-lg border border-slate-200/60">
                               <div className="flex items-center gap-2">
                                 <span className="font-semibold text-slate-700">#{pIdx + 1}</span>
-                                <span className="text-slate-500">{p.paymentDate}</span>
+                                <span className="text-slate-500"><FormattedDate date={p.paymentDate} /></span>
                                 <span className="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-medium text-slate-700">
                                   {p.method?.replace("_", " ") || "CASH"}
                                 </span>
@@ -1993,7 +1995,11 @@ export default function SalesPage() {
                 <Section title="Voucher & Party" icon={<ShoppingCart className="w-3.5 h-3.5" />}>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     <Field label="Date">
-                      <input type="date" value={form.date} onChange={(e) => setForm((p) => ({ ...p, date: e.target.value }))} className={inputCls} />
+                      <DualDateInput
+                        value={form.date}
+                        onChange={(val) => setForm((p) => ({ ...p, date: val }))}
+                        className={inputCls}
+                      />
                     </Field>
                     <Field label="Payment Type">
                       <select

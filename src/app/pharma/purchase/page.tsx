@@ -13,6 +13,9 @@ import { DotsLoader } from "../_components/ui/dots-loader";
 import { TaxInvoiceModal, TaxInvoiceData, InvoiceItem } from "../_components/TaxInvoiceModal";
 import { PartialPaymentModal } from "../_components/PartialPaymentModal";
 import { AddItemModal, CreatedProductItem } from "../_components/AddItemModal";
+import { DualDateInput } from "../_components/DualDateInput";
+import { FormattedDate } from "../_components/CalendarMode";
+import { adStringToBsString } from "@/lib/nepali-date";
 
 /* ------------------------------------------------------------------ */
 /* Types — matches the real backend shapes                             */
@@ -1040,7 +1043,7 @@ export default function PurchasePage() {
         const q = search.toLowerCase().trim();
         const invoiceMatch = p.supplierInvoiceNumber?.toLowerCase().includes(q) ?? false;
         const supplierMatch = p.party?.name?.toLowerCase().includes(q) ?? false;
-        const dateMatch = p.purchaseDate?.includes(q) ?? false;
+        const dateMatch = (p.purchaseDate?.includes(q) ?? false) || (p.purchaseDate ? adStringToBsString(p.purchaseDate).includes(q) : false);
         const totalMatch = p.grandTotal?.includes(q) ?? false;
         const itemsMatch = p.items?.some((it) => {
           const prodName = products.find((prod) => prod.id === it.productId)?.name;
@@ -1672,33 +1675,33 @@ export default function PurchasePage() {
 
         {/* Date Range */}
         <div className="flex items-center gap-1.5">
-          <div className="relative">
-            <Calendar className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-            <input
-              type="date"
+          <div className="w-36">
+            <DualDateInput
               value={dateFrom}
-              max={dateTo || undefined}
-              onChange={(e) => {
-                setDateFrom(e.target.value);
+              onChange={(val) => {
+                setDateFrom(val);
                 setCurrentPage(1);
               }}
-              className="w-32 rounded-lg border border-slate-200 bg-white py-2.5 pl-8 pr-2 text-xs text-slate-700 focus:border-[#044d73] focus:outline-none"
+              showToggle={false}
+              showHint={false}
               title="From Date"
+              placeholder="From (BS)"
+              className="w-full rounded-lg border border-slate-200 bg-white py-2.5 px-2.5 text-xs text-slate-700 focus:border-[#044d73] focus:outline-none"
             />
           </div>
           <span className="text-xs text-slate-400">to</span>
-          <div className="relative">
-            <Calendar className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-            <input
-              type="date"
+          <div className="w-36">
+            <DualDateInput
               value={dateTo}
-              min={dateFrom || undefined}
-              onChange={(e) => {
-                setDateTo(e.target.value);
+              onChange={(val) => {
+                setDateTo(val);
                 setCurrentPage(1);
               }}
-              className="w-32 rounded-lg border border-slate-200 bg-white py-2.5 pl-8 pr-2 text-xs text-slate-700 focus:border-[#044d73] focus:outline-none"
+              showToggle={false}
+              showHint={false}
               title="To Date"
+              placeholder="To (BS)"
+              className="w-full rounded-lg border border-slate-200 bg-white py-2.5 px-2.5 text-xs text-slate-700 focus:border-[#044d73] focus:outline-none"
             />
           </div>
         </div>
@@ -1768,7 +1771,7 @@ export default function PurchasePage() {
                     onClick={() => setViewingPurchase(p)}
                     className="hover:bg-slate-50/80 transition-colors text-slate-700 cursor-pointer group"
                   >
-                    <td className="py-3 px-4 text-slate-500">{p.purchaseDate}</td>
+                    <td className="py-3 px-4 text-slate-500"><FormattedDate date={p.purchaseDate} /></td>
                     <td className="py-3 px-4 font-semibold text-slate-800 group-hover:text-[#044d73] transition-colors">
                       {p.supplierInvoiceNumber || "—"}
                     </td>
@@ -1971,7 +1974,7 @@ export default function PurchasePage() {
                       <option value="UNPAID" className="text-slate-900 bg-white">Unpaid</option>
                     </select>
                   </div>
-                  <p className="text-xs text-white/70 mt-0.5 break-words">Date: {viewingPurchase.purchaseDate} · Party: {viewingPurchase.party?.name || "—"}</p>
+                  <p className="text-xs text-white/70 mt-0.5 break-words">Date: <FormattedDate date={viewingPurchase.purchaseDate} /> · Party: {viewingPurchase.party?.name || "—"}</p>
                 </div>
               </div>
               <button type="button" onClick={() => setViewingPurchase(null)} className="shrink-0 rounded-md p-1.5 text-white/70 hover:bg-white/10 hover:text-white">
@@ -2041,7 +2044,7 @@ export default function PurchasePage() {
                             <div key={p.id || pIdx} className="flex items-center justify-between text-xs bg-white px-3 py-1.5 rounded-lg border border-slate-200/60">
                               <div className="flex items-center gap-2">
                                 <span className="font-semibold text-slate-700">#{pIdx + 1}</span>
-                                <span className="text-slate-500">{p.paymentDate}</span>
+                                <span className="text-slate-500"><FormattedDate date={p.paymentDate} /></span>
                                 <span className="rounded bg-slate-100 px-1.5 py-0.2 text-[10px] font-medium text-slate-700">
                                   {p.method?.replace("_", " ") || "CASH"}
                                 </span>
@@ -2219,10 +2222,9 @@ export default function PurchasePage() {
                 <Section title="Purchase Voucher Details" icon={<Receipt className="w-3.5 h-3.5" />}>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     <Field label="Date">
-                      <input
-                        type="date"
+                      <DualDateInput
                         value={form.date}
-                        onChange={e => setForm(p => ({ ...p, date: e.target.value }))}
+                        onChange={val => setForm(p => ({ ...p, date: val }))}
                         className={inputCls}
                       />
                     </Field>

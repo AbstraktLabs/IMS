@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import { X, Receipt, AlertCircle, CheckCircle2, History, CreditCard } from "lucide-react";
+import { DualDateInput } from "./DualDateInput";
+import { FormattedDate } from "./CalendarMode";
 
 export interface PaymentRecordItem {
   id: string;
@@ -221,7 +223,7 @@ export function PartialPaymentModal({
                       >
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-slate-700">#{idx + 1}</span>
-                          <span className="text-slate-500">{p.paymentDate}</span>
+                          <span className="text-slate-500"><FormattedDate date={p.paymentDate} /></span>
                           <span className="rounded bg-slate-100 px-1.5 py-0.2 font-medium text-slate-600">
                             {p.method?.replace("_", " ") || "CASH"}
                           </span>
@@ -314,10 +316,9 @@ export function PartialPaymentModal({
                 <label className="text-xs font-medium text-slate-700">
                   Payment Date
                 </label>
-                <input
-                  type="date"
+                <DualDateInput
                   value={paymentDate}
-                  onChange={(e) => setPaymentDate(e.target.value)}
+                  onChange={setPaymentDate}
                   className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-[#044d73] focus:outline-none focus:ring-2 focus:ring-[#044d73]/20"
                 />
               </div>

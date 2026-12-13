@@ -5,10 +5,11 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
     ChevronLeft, ChevronRight, ChevronDown, LogOut, Menu, X,
-    LayoutDashboard, Boxes, Receipt, ShoppingCart, Users, Wallet, BarChart3, Settings, Layers, FileText, UserPlus, ArrowLeftRight,
+    LayoutDashboard, Boxes, Receipt, ShoppingCart, Users, Wallet, BarChart3, Settings, Layers, FileText, UserPlus, ArrowLeftRight, Calendar,
     type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/context/auth-context';
+import { useCalendarMode } from './CalendarMode';
 
 type IconKey = 'dashboard' | 'inventory' | 'batches' | 'purchase' | 'sales' | 'parties' | 'ledger' | 'expense' | 'analytics' | 'settings' | 'account' | 'transactions';
 
@@ -305,6 +306,7 @@ function UserFooter({
     collapsed: boolean;
     onLogout: () => void;
 }) {
+    const [calendarMode, setCalendarMode] = useCalendarMode();
     const initials = user.name
         .split(' ')
         .filter(Boolean)
@@ -315,6 +317,49 @@ function UserFooter({
 
     return (
         <div className="space-y-2 border-t border-white/10 px-3 py-4">
+            {/* Global Calendar Mode (AD / BS) */}
+            {collapsed ? (
+                <button
+                    type="button"
+                    onClick={() => setCalendarMode(calendarMode === 'AD' ? 'BS' : 'AD')}
+                    title={`Calendar: ${calendarMode} (click to switch)`}
+                    className="mx-auto flex h-8 w-10 items-center justify-center rounded-lg bg-white/10 text-[11px] font-bold text-white hover:bg-white/20 transition-colors"
+                >
+                    {calendarMode}
+                </button>
+            ) : (
+                <div className="flex items-center justify-between rounded-xl bg-white/10 px-3 py-2">
+                    <span className="flex items-center gap-2 text-xs font-semibold text-white/80">
+                        <Calendar size={14} className="shrink-0" />
+                        Calendar
+                    </span>
+                    <div className="inline-flex rounded-lg bg-black/20 p-0.5">
+                        <button
+                            type="button"
+                            onClick={() => setCalendarMode('AD')}
+                            className={`px-2 py-0.5 text-[11px] font-bold rounded-md transition-all ${
+                                calendarMode === 'AD'
+                                    ? 'bg-white text-[#044d73] shadow-xs'
+                                    : 'text-white/70 hover:text-white'
+                            }`}
+                        >
+                            AD
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setCalendarMode('BS')}
+                            className={`px-2 py-0.5 text-[11px] font-bold rounded-md transition-all ${
+                                calendarMode === 'BS'
+                                    ? 'bg-white text-[#044d73] shadow-xs'
+                                    : 'text-white/70 hover:text-white'
+                            }`}
+                        >
+                            BS
+                        </button>
+                    </div>
+                </div>
+            )}
+
             <div
                 className={`flex items-center gap-3 ${collapsed ? 'justify-center' : 'px-3'}`}
                 title={collapsed ? user.name : undefined}

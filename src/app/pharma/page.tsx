@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { FormattedDate } from "./_components/CalendarMode";
 import {
     TrendingUp,
     Wallet,
@@ -650,7 +651,7 @@ export default function DashboardPage() {
                                     <div className="flex items-center justify-end gap-1.5 text-[10px] text-slate-400 mt-0.5">
                                         {tx.paymentType && <span>{tx.paymentType}</span>}
                                         <span>•</span>
-                                        <span>{new Date(tx.date).toLocaleDateString()}</span>
+                                        <span><FormattedDate date={tx.date} format="short" /></span>
                                     </div>
                                 </div>
                             </div>

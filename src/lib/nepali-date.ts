@@ -71,3 +71,95 @@ export function getFiscalYear(dateInput: Date | string | number = new Date()): s
     return `${prevYear}/${curYearSuffix}`;
   }
 }
+
+export const BS_MONTH_NAMES = [
+  "Baisakh",
+  "Jestha",
+  "Ashad",
+  "Shrawan",
+  "Bhadra",
+  "Ashwin",
+  "Kartik",
+  "Mangsir",
+  "Poush",
+  "Magh",
+  "Falgun",
+  "Chaitra",
+] as const;
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+/**
+ * Timezone-safe conversion from AD "YYYY-MM-DD" to BS "YYYY-MM-DD".
+ */
+export function adStringToBsString(adStr: string): string {
+  if (!adStr) return "";
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(adStr.trim());
+  if (!match) return "";
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  const localDate = new Date(y, m - 1, d);
+  if (
+    isNaN(localDate.getTime()) ||
+    localDate.getFullYear() !== y ||
+    localDate.getMonth() !== m - 1 ||
+    localDate.getDate() !== d
+  ) {
+    return "";
+  }
+  try {
+    const bs = new NepaliDate(localDate);
+    return `${bs.getYear()}-${pad2(bs.getMonth() + 1)}-${pad2(bs.getDate())}`;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Timezone-safe conversion from BS "YYYY-MM-DD" or "YYYY/MM/DD" to AD "YYYY-MM-DD".
+ * Returns null if the BS date is invalid or out of range.
+ */
+export function bsStringToAdString(bsStr: string): string | null {
+  if (!bsStr) return null;
+  const match = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(bsStr.trim());
+  if (!match) return null;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  if (y < 1970 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 32) return null;
+  try {
+    const bs = new NepaliDate(y, m - 1, d);
+    if (bs.getYear() !== y || bs.getMonth() + 1 !== m || bs.getDate() !== d) {
+      return null;
+    }
+    const js = bs.toJsDate();
+    return `${js.getFullYear()}-${pad2(js.getMonth() + 1)}-${pad2(js.getDate())}`;
+  } catch {
+    return null;
+  }
+}
+
+export function getBsMonthDays(year: number, monthIndex0: number): number {
+  let days = 29;
+  for (let d = 29; d <= 32; d++) {
+    try {
+      const test = new NepaliDate(year, monthIndex0, d);
+      if (test.getYear() === year && test.getMonth() === monthIndex0 && test.getDate() === d) {
+        days = d;
+      } else {
+        break;
+      }
+    } catch {
+      break;
+    }
+  }
+  return days;
+}
+
+export function getBsMonthStartWeekday(year: number, monthIndex0: number): number {
+  const first = new NepaliDate(year, monthIndex0, 1);
+  return first.toJsDate().getDay();
+}

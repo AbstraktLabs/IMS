@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Printer, X } from "lucide-react";
-import { formatBsDate } from "@/lib/nepali-date";
+import { formatBsDate, getFiscalYear } from "@/lib/nepali-date";
 import { numberToWords } from "@/lib/number-to-words";
 import { api } from "@/lib/api-client";
 
@@ -45,7 +45,9 @@ export interface TaxInvoiceData {
 interface OrganizationInfo {
   businessName: string;
   panVatNumber?: string | null;
+  vatRegistered?: boolean | null;
   address?: string | null;
+  logoUrl?: string | null;
   phone?: string | null;
   email?: string | null;
 }
@@ -76,6 +78,7 @@ export function TaxInvoiceModal({
 
   const cleanDate = (data.date || "").split("T")[0].split(" ")[0];
   const nepaliDateStr = cleanDate ? formatBsDate(new Date(cleanDate)) : "";
+  const fiscalYear = cleanDate ? getFiscalYear(new Date(cleanDate)) : getFiscalYear();
 
   const formatRs = (val: number | undefined) => {
     return Number(val || 0).toLocaleString("en-IN", {
@@ -179,31 +182,36 @@ export function TaxInvoiceModal({
           id="printable-tax-invoice"
           className="flex-1 overflow-y-auto p-6 sm:p-8 font-sans text-slate-950 bg-white print:p-0 print:overflow-visible text-[11px] leading-tight"
         >
-          {/* Header Row: PAN and Copy Label */}
+          {/* Header Row: Our Organization PAN/VAT & Fiscal Year */}
           <div className="flex items-center justify-between text-xs font-bold mb-1">
-            <span>PAN : {data.partyPan || "—"}</span>
-
+            <span>PAN/VAT : {org.panVatNumber || "—"}</span>
+            <span className="font-mono text-[11px] font-semibold text-slate-700">
+              Fiscal Year : {fiscalYear}
+            </span>
           </div>
 
-          {/* Header: the party we bought from / sold to on top, our organization as the account */}
-          <div className="text-center space-y-0.5 border-b border-slate-950 pb-2 mb-2">
+          {/* Header: Our Organization Info */}
+          <div className="relative flex flex-col items-center text-center space-y-0.5 border-b border-slate-950 pb-2 mb-2">
+            {org.logoUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={org.logoUrl}
+                alt={org.businessName}
+                className="sm:absolute sm:left-0 sm:top-0 h-11 w-11 object-contain rounded mb-1 sm:mb-0"
+              />
+            )}
             <p className="font-bold text-xs tracking-wider">{titleLabel}</p>
             <h1 className="text-lg sm:text-xl font-extrabold uppercase tracking-wide">
-              {data.partyName}
-            </h1>
-            {data.partyAddress && <p className="text-xs text-slate-700">{data.partyAddress}</p>}
-            {data.partyPhone && (
-              <p className="text-[10px] text-slate-600">Tel. : {data.partyPhone}</p>
-            )}
-            <p className="pt-1 text-[11px] font-bold uppercase text-slate-800">
-              <span className="font-semibold normal-case text-slate-600">Account : </span>
               {org.businessName}
-              {org.panVatNumber && (
-                <span className="ml-2 font-normal normal-case text-slate-600">
-                  (PAN : {org.panVatNumber})
-                </span>
-              )}
-            </p>
+            </h1>
+            {org.address && <p className="text-xs text-slate-700">{org.address}</p>}
+            {(org.phone || org.email) && (
+              <p className="text-[10px] text-slate-600">
+                {org.phone && <span>Tel. : {org.phone}</span>}
+                {org.phone && org.email && <span> · </span>}
+                {org.email && <span>Email : {org.email}</span>}
+              </p>
+            )}
           </div>
 
           {/* Party and Invoice Metadata Grid */}

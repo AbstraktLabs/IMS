@@ -24,6 +24,8 @@ import {
 import { api } from "@/lib/api-client";
 import { useAuth } from "@/context/auth-context";
 import { AnimatedStatValue } from "../_components/ui/animated-stat-value";
+import { DualDateInput } from "../_components/DualDateInput";
+import { FormattedDate } from "../_components/CalendarMode";
 
 interface ExpenseCategory {
   id: string;
@@ -876,27 +878,27 @@ export default function ExpensesPage() {
           </div>
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <div className="relative flex-1 sm:flex-none sm:w-36">
-              <Calendar className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="date"
+            <div className="flex-1 sm:flex-none sm:w-36">
+              <DualDateInput
                 value={dateFromInput}
-                max={dateToInput || undefined}
-                onChange={(e) => setDateFromInput(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-2 text-sm text-slate-700 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
-                aria-label="From date"
+                onChange={setDateFromInput}
+                showToggle={false}
+                showHint={false}
+                title="From date"
+                placeholder="From (BS)"
+                className="w-full rounded-lg border border-slate-200 bg-white py-2 px-2.5 text-sm text-slate-700 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
               />
             </div>
             <span className="text-xs text-slate-400 shrink-0">to</span>
-            <div className="relative flex-1 sm:flex-none sm:w-36">
-              <Calendar className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="date"
+            <div className="flex-1 sm:flex-none sm:w-36">
+              <DualDateInput
                 value={dateToInput}
-                min={dateFromInput || undefined}
-                onChange={(e) => setDateToInput(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-2 text-sm text-slate-700 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
-                aria-label="To date"
+                onChange={setDateToInput}
+                showToggle={false}
+                showHint={false}
+                title="To date"
+                placeholder="To (BS)"
+                className="w-full rounded-lg border border-slate-200 bg-white py-2 px-2.5 text-sm text-slate-700 focus:border-[#044d73] focus:outline-none focus:ring-1 focus:ring-[#044d73]"
               />
             </div>
             {hasDateFilter && (
@@ -977,7 +979,7 @@ export default function ExpensesPage() {
                           </span>
                         </td>
                         <td className="py-4 px-4 text-slate-500">
-                          {formatDate(expense.expenseDate)}
+                          <FormattedDate date={expense.expenseDate} format="short" />
                         </td>
                         <td className="py-4 px-4 text-right font-semibold text-slate-800">
                           {formatCurrency(Number(expense.amount))}
@@ -1078,7 +1080,7 @@ export default function ExpensesPage() {
 
                   <div className="flex items-center gap-2 text-xs text-slate-500">
                     <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                    <span>{formatDate(expense.expenseDate)}</span>
+                    <span><FormattedDate date={expense.expenseDate} format="short" /></span>
                   </div>
 
                   {isExpanded && (
@@ -1233,15 +1235,11 @@ export default function ExpensesPage() {
                 <label className="mb-1.5 block text-xs font-semibold text-slate-500 sm:text-sm sm:mb-2">
                   Date
                 </label>
-                <div className="relative">
-                  <Calendar className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="date"
-                    value={form.date}
-                    onChange={(e) => setForm({ ...form, date: e.target.value })}
-                    className="w-full rounded-lg border border-slate-200/80 py-2.5 pl-9 pr-3 text-sm text-slate-800 bg-slate-50/30 focus:bg-white focus:border-[#044d73] focus:outline-none focus:ring-4 focus:ring-[#044d73]/10 transition-all"
-                  />
-                </div>
+                <DualDateInput
+                  value={form.date}
+                  onChange={(val) => setForm({ ...form, date: val })}
+                  className="w-full rounded-lg border border-slate-200/80 py-2.5 px-3 text-sm text-slate-800 bg-slate-50/30 focus:bg-white focus:border-[#044d73] focus:outline-none focus:ring-4 focus:ring-[#044d73]/10 transition-all"
+                />
               </div>
 
               <div className="sm:col-span-2">
